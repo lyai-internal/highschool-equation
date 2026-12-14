@@ -1,5 +1,7 @@
 # highschool-equation
 
+Repo: https://github.com/lyai-internal/highschool-equation · Web: https://vung.daydemy.com
+
 Bộ tool cho LLM giải phương trình một ẩn cho học sinh cấp 2 Việt Nam, với
 structured output để verify, eval, hiển thị và giảng bài.
 
