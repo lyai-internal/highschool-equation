@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vững — Giải phương trình cấp 2</title>
+<meta name="description" content="Máy giải phương trình một ẩn và kiểm chứng từng bước, hai model giảng bài song song.">
+<style>
+:root{--bg:#f6f4ee;--card:#fffdf8;--ink:#1d2433;--muted:#667085;--line:#e4ddcd;
+--accent:#0f766e;--accent2:#b45309;--good:#067647;--warn:#b54708;--bad:#b42318;
+--chip:#eef6f5;--radius:16px}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);
+font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans",sans-serif;line-height:1.55}
+.wrap{max-width:1080px;margin:0 auto;padding:20px 16px 64px}
+header{display:flex;align-items:baseline;gap:14px;flex-wrap:wrap;margin:10px 0 4px}
+.logo{font-size:34px;font-weight:800;letter-spacing:-.5px}
+.logo span{color:var(--accent)}
+.tag{color:var(--muted)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);
+padding:18px;margin-top:16px;box-shadow:0 1px 3px rgba(29,36,51,.05)}
+label.lab{font-weight:650;display:block;margin-bottom:6px}
+textarea{width:100%;font-size:17px;padding:12px;border:1px solid var(--line);
+border-radius:12px;background:#fff;resize:vertical;font-family:inherit}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:12px}
+button{font:inherit;font-weight:650;border:0;border-radius:999px;padding:10px 20px;
+background:var(--accent);color:#fff;cursor:pointer}
+button.secondary{background:#fff;color:var(--accent);border:1.5px solid var(--accent)}
+button:disabled{opacity:.55;cursor:wait}
+select{font:inherit;padding:9px 12px;border:1px solid var(--line);border-radius:999px;background:#fff}
+.chips{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.chip{background:var(--chip);border:1px solid #cfe3e0;color:#0b4f4a;border-radius:999px;
+padding:5px 12px;font-size:14px;cursor:pointer;font-weight:550}
+.badge{display:inline-flex;align-items:center;gap:7px;border-radius:999px;padding:5px 13px;
+font-weight:700;font-size:14px}
+.badge.good{background:#dcfae6;color:var(--good)}
+.badge.warn{background:#fef0c7;color:var(--warn)}
+.badge.bad{background:#fee4e2;color:var(--bad)}
+.plan{color:var(--muted);margin:10px 0 0}
+.step{border-top:1px dashed var(--line);padding:12px 0}
+.step:first-of-type{border-top:0}
+.step h4{margin:0 0 4px;font-size:16px}
+.step h4 .n{color:var(--accent2)}
+.math{font-family:"STIX Two Math",Georgia,serif;font-size:19px;margin:4px 0;
+overflow-x:auto;white-space:nowrap;padding-bottom:2px}
+.just{color:#3d475c}
+.cond{color:var(--warn);font-size:14.5px}
+.answer{font-size:20px;font-weight:750;margin-top:14px}
+.rejected{color:var(--bad)}
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:16px}
+@media(max-width:760px){.cols{grid-template-columns:1fr}}
+.col h3{margin:0 0 2px}
+.col .sub{color:var(--muted);font-size:13.5px;margin-bottom:8px}
+.explain{white-space:pre-wrap}
+.askrow{display:flex;gap:8px;margin-top:12px}
+.askrow input{flex:1;font:inherit;padding:9px 12px;border:1px solid var(--line);border-radius:999px}
+.qa{margin-top:10px;border-top:1px dashed var(--line);padding-top:8px;white-space:pre-wrap}
+.qa b{color:var(--accent)}
+.small{font-size:13.5px;color:var(--muted)}
+.hidden{display:none}
+table.bang{border-collapse:collapse;margin:8px 0}
+table.bang td,table.bang th{border:1px solid var(--line);padding:6px 12px;text-align:left}
+.balance{display:flex;gap:14px;align-items:flex-start}
+.balance .side{flex:1}
+.balance .why{width:38%;color:var(--muted);font-size:14.5px;border-left:3px solid var(--chip);padding-left:10px}
+footer{color:var(--muted);font-size:13.5px;margin-top:28px;text-align:center}
+.spin{display:inline-block;width:14px;height:14px;border:2px solid #cfe3e0;
+border-top-color:var(--accent);border-radius:50%;animation:sp 0.8s linear infinite;vertical-align:-2px}
+@keyframes sp{to{transform:rotate(360deg)}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <div class="logo">Vững<span>.</span></div>
+  <div class="tag">Giải phương trình cấp 2 — máy giải và kiểm chứng, hai model giảng bài song song</div>
+</header>
+
+<section class="card">
+  <label class="lab" for="problem">Đề bài</label>
+  <textarea id="problem" rows="3" placeholder="Ví dụ: x^4 - 5x^2 + 4 = 0 — hoặc dán bài toán có lời văn"></textarea>
+  <div class="chips" id="examples"></div>
+  <div class="row">
+    <button id="solveBtn">Giải</button>
+    <label class="small">Style trình bày
+      <select id="styleSel">
+        <option value="vn-sgk">Việt Nam — sách giáo khoa</option>
+        <option value="vn-bang">Việt Nam — bảng phân tích</option>
+        <option value="us-balance">Mỹ — cân bằng, ghi lý do bên phải</option>
+        <option value="us-tiles">Mỹ — mô hình trực quan</option>
+        <option value="cn-chuan">Trung Quốc — chuẩn điểm số</option>
+        <option value="jp-tochu">Nhật Bản — vở ghi từng bước</option>
+      </select>
+    </label>
+    <label class="small">Mức chi tiết
+      <select id="detailSel">
+        <option value="detailed">Chi tiết</option>
+        <option value="concise">Ngắn gọn</option>
+      </select>
+    </label>
+  </div>
+  <div id="modelBox" class="hidden">
+    <p class="plan">Đây là bài lời văn. Model đã lập phương trình dưới đây — em kiểm tra
+    ẩn, điều kiện và phương trình, sửa nếu cần, rồi mới giải.</p>
+    <div id="modelInfo" class="just"></div>
+    <label class="lab" for="modelEq">Phương trình đã lập</label>
+    <textarea id="modelEq" rows="1"></textarea>
+    <div class="row"><button id="confirmModelBtn">Đúng rồi, giải phương trình này</button></div>
+  </div>
+  <p id="status" class="small"></p>
+</section>
+
+<section class="card hidden" id="solutionCard">
+  <span class="badge good" id="trustBadge"></span>
+  <p class="plan" id="plan"></p>
+  <div id="steps"></div>
+  <div class="answer" id="answer"></div>
+  <div id="rejected"></div>
+  <div class="row">
+    <button id="explainBtn">Giảng bài bằng 2 model</button>
+    <span class="small">Lần đầu cả hai cùng giảng song song, sau đó em hỏi riêng từng bên.</span>
+  </div>
+</section>
+
+<div class="cols hidden" id="explainCols">
+  <section class="card col" id="col-inkling">
+    <h3>Inkling 2 Mini</h3><div class="sub">Model nhỏ, giảng theo vết máy đã kiểm chứng</div>
+    <div class="explain" id="explain-inkling"></div>
+    <div id="qa-inkling"></div>
+    <div class="askrow"><input id="ask-inkling" placeholder="Hỏi Inkling về bài này…">
+    <button class="secondary" data-ask="inkling">Hỏi</button></div>
+  </section>
+  <section class="card col" id="col-muse">
+    <h3>Muse của Ku</h3><div class="sub" id="museSub">Qua backend của Ku, không cần tài khoản</div>
+    <div class="explain" id="explain-muse"></div>
+    <div id="qa-muse"></div>
+    <div class="askrow"><input id="ask-muse" placeholder="Hỏi Muse về bài này…">
+    <button class="secondary" data-ask="muse">Hỏi</button></div>
+  </section>
+</div>
+
+<footer>Vững · vung.daydemy.com — phương trình máy giải được thì đáp án đã qua kiểm chứng
+thay nghiệm vào đề gốc. Bài ngoài phạm vi máy, model sẽ nói rõ là đang thử giải và
+nghiệm chỉ được công bố sau khi kiểm chứng bằng công cụ tất định.</footer>
+</div>
+<script src="app.js"></script>
+</body>
+</html>

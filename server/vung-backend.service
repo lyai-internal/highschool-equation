@@ -1,0 +1,24 @@
+# Vung backend service — systemd unit (canonical copy).
+# Install: cp to /etc/systemd/system/vung-backend.service, then
+#   systemctl daemon-reload && systemctl enable --now vung-backend.service
+# Guest boots a minimal default.target, so WantedBy=default.target.
+# VM replacement wipes /etc: reinstall from this copy (see AGENTS.md).
+[Unit]
+Description=Vung backend supervisor (LLM backend for vung.daydemy.com)
+After=network-online.target
+Wants=network-online.target
+StartLimitIntervalSec=600
+StartLimitBurst=5
+
+[Service]
+Type=simple
+EnvironmentFile=/etc/environment
+ExecStart=/bin/bash /home/hatch/workspace/highschool-equation/server/vung-supervisor.sh
+WorkingDirectory=/home/hatch/workspace/highschool-equation
+Restart=always
+RestartSec=60
+TimeoutStopSec=30
+KillMode=control-group
+
+[Install]
+WantedBy=default.target

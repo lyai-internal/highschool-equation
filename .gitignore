@@ -2,3 +2,5 @@ node_modules/
 *.log
 .DS_Store
 .agy-work/
+web/dist/
+server/logs/
