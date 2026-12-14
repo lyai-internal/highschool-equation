@@ -115,8 +115,12 @@ function deltaLine(s: SolutionTrace["steps"][number]): string {
     parts.push(`Δ′ = ${prettyMath(String(d.delta_prime))}`);
   }
   if (d.vieta?.sum != null && d.vieta?.product != null) {
-    parts.push(`theo Viète: x<sub>1</sub> + x<sub>2</sub> = ` +
-      `${prettyMath(String(d.vieta.sum))}, x<sub>1</sub>·x<sub>2</sub> = ` +
+    // Ẩn của bước này có thể là ẩn phụ (t = x^2): Viète phải ghi
+    // t1/t2, không ghi cứng x1/x2 (Chi bắt 15/12/2026).
+    const v = /^[a-zA-Z]$/.test(String(d.variable ?? ""))
+      ? String(d.variable) : "x";
+    parts.push(`theo Viète: ${v}<sub>1</sub> + ${v}<sub>2</sub> = ` +
+      `${prettyMath(String(d.vieta.sum))}, ${v}<sub>1</sub>·${v}<sub>2</sub> = ` +
       `${prettyMath(String(d.vieta.product))}`);
   }
   return parts.length

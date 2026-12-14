@@ -152,6 +152,14 @@ describe("hộp đen solve_equation", () => {
     const quad = solveEquation("x^2 - 5x + 6 = 0");
     const quadStep = quad.steps.find((s) => s.kind === "solve_low_degree");
     assert.deepEqual(quadStep?.detail.vieta, { sum: "5", product: "6" });
+    assert.equal(quadStep?.detail.variable, "x");
+  });
+
+  test("Viète của bước ẩn phụ mang ẩn t, không phải x (Chi 15/12/2026)", () => {
+    const trace = solveEquation("x^4 - 5x^2 + 4 = 0");
+    const step = trace.steps.find((s) => s.detail.vieta);
+    assert.equal(step?.detail.variable, "t");
+    assert.deepEqual(step?.detail.vieta, { sum: "5", product: "4" });
   });
 });
 

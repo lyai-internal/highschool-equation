@@ -142,7 +142,8 @@ function solvePolynomial(equation: string, trace: TraceBuilder):
         (parsed.degree === 2
           ? "Áp dụng công thức nghiệm đã học: tính biệt thức, xét dấu, rồi viết nghiệm."
           : "Chuyển vế và giải phương trình bậc nhất."),
-      [], { delta: solved.delta ?? null,
+      [], { variable: solved.variable ?? varName,
+            delta: solved.delta ?? null,
             delta_prime: solved.delta_prime ?? null,
             vieta: solved.vieta ?? null,
             roots: solved.roots });

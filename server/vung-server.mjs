@@ -44,9 +44,10 @@ function run(cmd, args, input, timeoutMs) {
   });
 }
 
-async function callInkling(system, user, temperature = 0) {
+async function callInkling(system, user, temperature = 0, maxTokens = 2048) {
   const out = await run(INKLING_PYTHON, [INKLING_HELPER],
-    JSON.stringify({ system, user, temperature, max_tokens: 2048 }), 180000);
+    JSON.stringify({ system, user, temperature, max_tokens: maxTokens }),
+    180000);
   if (!out.trim()) throw new Error("Inkling không trả nội dung");
   return { text: out.trim(), actual_model: "Inkling 2 Mini (free, Tinker)" };
 }
@@ -55,28 +56,49 @@ async function callInkling(system, user, temperature = 0) {
  *  thì thử lại một lần với yêu cầu ngắn hơn; vẫn hỏng thì báo lỗi rõ
  *  để giao diện hiện thông báo + nút thử lại, không để panel trống. */
 function looksTruncated(text) {
-  const t = text.trim();
-  return t.length > 0 && !/[.!?…:;)\]”’]$/.test(t);
+  // Bỏ dấu markdown đóng (**...**, `...`) trước khi xét ký tự cuối,
+  // và tập nghiệm kết thúc bằng } là câu hoàn chỉnh, không phải cụt
+  // (Chi đo giảng Inkling ~65s/lượt 15/12/2026: nghi thử lại oan).
+  const t = text.trim().replace(/(\*\*|__|`)+$/, "").trimEnd();
+  return t.length > 0 && !/[.!?…:;)\]}”’]$/.test(t);
 }
 
 async function callModelChecked(model, system, user) {
   let lastErr;
+  const started = Date.now();
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
+      // Inkling nghĩ nội bộ trong cùng ngân sách token: 2048 hay hết
+      // trước khi ra text (đo 15/12/2026: lượt 1 rỗng sau 41,5s, thử
+      // lại vẫn cụt, tổng 74s). Giảng bài cho 4096 + yêu cầu ngắn gọn
+      // trong system prompt thì 1 lượt ~19s trọn vẹn.
       const r = await callModel(model, system,
         attempt === 0 ? user
           : `${user}\nLưu ý: lần trước bài giảng bị trống hoặc cụt. ` +
             `Hãy giảng ngắn gọn hơn, mỗi bước tối đa 2 câu, ` +
-            `và kết thúc bằng một câu kết luận hoàn chỉnh.`);
+            `và kết thúc bằng một câu kết luận hoàn chỉnh.`,
+        0, model === "inkling" ? 4096 : undefined);
       if (!r.text.trim()) throw new Error("model trả bài giảng trống");
-      if (!looksTruncated(r.text)) return r;
+      const elapsed_ms = Date.now() - started;
+      console.log(`[vung] ${model} attempt=${attempt + 1} ` +
+        `elapsed_ms=${elapsed_ms} chars=${r.text.length} ` +
+        `truncated=${looksTruncated(r.text)}`);
+      if (!looksTruncated(r.text)) {
+        return { ...r, attempts: attempt + 1, elapsed_ms };
+      }
       lastErr = new Error("bài giảng bị cụt giữa câu");
       if (attempt === 1) {
-        return { ...r, text: `${r.text.trim()}\n\n(Bài giảng bị dừng ` +
+        return { ...r, attempts: attempt + 1, elapsed_ms,
+          text: `${r.text.trim()}\n\n(Bài giảng bị dừng ` +
           `giữa chừng. Em bấm “Giảng bài bằng 2 model” để nghe lại ` +
           `bản đầy đủ nhé.)` };
       }
-    } catch (e) { lastErr = e; }
+    } catch (e) {
+      console.log(`[vung] ${model} attempt=${attempt + 1} ` +
+        `elapsed_ms=${Date.now() - started} lỗi: ` +
+        String(e.message ?? e).slice(0, 200));
+      lastErr = e;
+    }
   }
   throw lastErr;
 }
@@ -101,9 +123,9 @@ async function callMuse(system, user, temperature = 0) {
   return { text: text.trim(), actual_model: `${data.model ?? MUSE_MODEL} qua ckey` };
 }
 
-function callModel(model, system, user, temperature = 0) {
+function callModel(model, system, user, temperature = 0, maxTokens) {
   return model === "inkling"
-    ? callInkling(system, user, temperature)
+    ? callInkling(system, user, temperature, maxTokens)
     : callMuse(system, user, temperature);
 }
 
@@ -114,7 +136,8 @@ Quy tắc cứng:
 3. Bước nào là phép suy ra (bình phương hai vế) phải nói rõ cần thay lại loại nghiệm ngoại lai, không gọi là tương đương.
 4. Nghiệm bị loại phải giải thích vì sao bị loại theo đúng lý do trong vết.
 5. Viết tiếng Việt có dấu, thân thiện, không dùng JSON hay mã trong câu trả lời.
-6. Tuyệt đối không nhắc tên trường dữ liệu hay giá trị kỹ thuật (null, delta_prime, vieta, detail...). Chỉ nhắc số nào vết đã ghi thành câu chữ hoặc dòng số liệu; số không có trong vết thì không được nói là "vết cho biết".`;
+6. Tuyệt đối không nhắc tên trường dữ liệu hay giá trị kỹ thuật (null, delta_prime, vieta, detail...). Chỉ nhắc số nào vết đã ghi thành câu chữ hoặc dòng số liệu; số không có trong vết thì không được nói là "vết cho biết".
+7. Viết ngắn gọn: mỗi bước tối đa 2 câu, toàn bài tối đa 500 từ, kết thúc bằng một câu kết luận hoàn chỉnh. Vết đã có sẵn kết quả nên không cần tính lại hay suy nghĩ dài.`;
 
 /** Bỏ trường null/rỗng khỏi vết trước khi gửi model, để model không
  *  đọc rồi nhắc lại chữ kỹ thuật như "Δ' bằng null" trong bài giảng. */
