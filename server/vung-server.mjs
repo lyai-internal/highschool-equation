@@ -7,6 +7,7 @@
 //   response luôn kèm actual_model để UI ghi rõ model thực tế.
 import http from "node:http";
 import fs from "node:fs";
+import crypto from "node:crypto";
 import { spawn } from "node:child_process";
 
 const PORT = Number(process.env.VUNG_PORT || 8910);
@@ -46,7 +47,38 @@ function run(cmd, args, input, timeoutMs) {
 async function callInkling(system, user, temperature = 0) {
   const out = await run(INKLING_PYTHON, [INKLING_HELPER],
     JSON.stringify({ system, user, temperature, max_tokens: 2048 }), 180000);
+  if (!out.trim()) throw new Error("Inkling không trả nội dung");
   return { text: out.trim(), actual_model: "Inkling 2 Mini (free, Tinker)" };
+}
+
+/** Bài giảng trống hoặc cụt giữa câu (không kết thúc bằng dấu câu)
+ *  thì thử lại một lần với yêu cầu ngắn hơn; vẫn hỏng thì báo lỗi rõ
+ *  để giao diện hiện thông báo + nút thử lại, không để panel trống. */
+function looksTruncated(text) {
+  const t = text.trim();
+  return t.length > 0 && !/[.!?…:;)\]”’]$/.test(t);
+}
+
+async function callModelChecked(model, system, user) {
+  let lastErr;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const r = await callModel(model, system,
+        attempt === 0 ? user
+          : `${user}\nLưu ý: lần trước bài giảng bị trống hoặc cụt. ` +
+            `Hãy giảng ngắn gọn hơn, mỗi bước tối đa 2 câu, ` +
+            `và kết thúc bằng một câu kết luận hoàn chỉnh.`);
+      if (!r.text.trim()) throw new Error("model trả bài giảng trống");
+      if (!looksTruncated(r.text)) return r;
+      lastErr = new Error("bài giảng bị cụt giữa câu");
+      if (attempt === 1) {
+        return { ...r, text: `${r.text.trim()}\n\n(Bài giảng bị dừng ` +
+          `giữa chừng. Em bấm “Giảng bài bằng 2 model” để nghe lại ` +
+          `bản đầy đủ nhé.)` };
+      }
+    } catch (e) { lastErr = e; }
+  }
+  throw lastErr;
 }
 
 async function callMuse(system, user, temperature = 0) {
@@ -81,43 +113,69 @@ Quy tắc cứng:
 2. Giảng theo đúng thứ tự bước trong vết, nhắc số thứ tự bước khi cần.
 3. Bước nào là phép suy ra (bình phương hai vế) phải nói rõ cần thay lại loại nghiệm ngoại lai, không gọi là tương đương.
 4. Nghiệm bị loại phải giải thích vì sao bị loại theo đúng lý do trong vết.
-5. Viết tiếng Việt có dấu, thân thiện, không dùng JSON hay mã trong câu trả lời.`;
+5. Viết tiếng Việt có dấu, thân thiện, không dùng JSON hay mã trong câu trả lời.
+6. Tuyệt đối không nhắc tên trường dữ liệu hay giá trị kỹ thuật (null, delta_prime, vieta, detail...). Chỉ nhắc số nào vết đã ghi thành câu chữ hoặc dòng số liệu; số không có trong vết thì không được nói là "vết cho biết".`;
+
+/** Bỏ trường null/rỗng khỏi vết trước khi gửi model, để model không
+ *  đọc rồi nhắc lại chữ kỹ thuật như "Δ' bằng null" trong bài giảng. */
+function stripEmpty(value) {
+  if (Array.isArray(value)) return value.map(stripEmpty);
+  if (value && typeof value === "object") {
+    const out = {};
+    for (const [k, v] of Object.entries(value)) {
+      if (v === null || v === undefined) continue;
+      out[k] = stripEmpty(v);
+    }
+    return out;
+  }
+  return value;
+}
 
 function explainUser(body) {
   const style = STYLE_VI[body.style] ?? STYLE_VI["vn-sgk"];
   const detail = body.detail === "concise"
     ? "Ngắn gọn: mỗi bước 1 câu."
     : "Chi tiết: giải thích vì sao làm bước đó, học sinh hay sai ở đâu.";
-  return `Style trình bày: ${style}.\nMức chi tiết: ${detail}\nVết lời giải JSON:\n${JSON.stringify(body.trace)}`;
+  return `Style trình bày: ${style}.\nMức chi tiết: ${detail}\nVết lời giải JSON:\n${JSON.stringify(stripEmpty(body.trace))}`;
 }
 
 const DIST = new URL("../web/dist/", import.meta.url).pathname;
 
 const routes = {
-  "GET /vung/health": async () => ({ ok: true, service: "vung", time: new Date().toISOString() }),
+  "GET /vung/health": async () => ({
+    ok: true, service: "vung", time: new Date().toISOString(),
+    muse_actual_model: `${MUSE_MODEL} qua ckey`,
+  }),
 
   // UI tĩnh phục vụ tạm qua backend để test ngay; bản chính thức là
-  // Cloudflare Pages tại vung.daydemy.com.
-  "GET /vung/": async () => ({
-    __html: fs.readFileSync(`${DIST}index.html`, "utf8"),
-  }),
+  // Cloudflare Pages tại vung.daydemy.com. HTML luôn trỏ tới
+  // app.js?v=<hash nội dung>: mỗi bản build là một URL mới nên cache
+  // CDN của bản cũ không bao giờ trộn vào bản mới (lỗi Chi bắt
+  // 15/12/2026: cùng một URL app.js lúc trả bản cũ lúc bản mới).
+  "GET /vung/": async () => {
+    const js = fs.readFileSync(`${DIST}app.js`, "utf8");
+    const v = crypto.createHash("sha256").update(js).digest("hex").slice(0, 12);
+    const html = fs.readFileSync(`${DIST}index.html`, "utf8")
+      .replace(/src="app\.js(\?v=[^"]*)?"/, `src="app.js?v=${v}"`);
+    return { __html: html };
+  },
   "GET /vung/app.js": async () => ({
     __js: fs.readFileSync(`${DIST}app.js`, "utf8"),
   }),
 
   "POST /vung/explain": async (body) => {
-    const r = await callModel(body.model, EXPLAIN_SYSTEM, explainUser(body));
+    const r = await callModelChecked(body.model, EXPLAIN_SYSTEM, explainUser(body));
     return { ok: true, ...r };
   },
 
   "POST /vung/ask": async (body) => {
     const user = `${explainUser(body)}\nBài giảng trước của bạn:\n${body.explanation ?? ""}\nCâu hỏi của học sinh: ${body.question}\nTrả lời dựa trên vết, không thêm số ngoài vết.`;
-    const r = await callModel(body.model, EXPLAIN_SYSTEM, user);
+    const r = await callModelChecked(body.model, EXPLAIN_SYSTEM, user);
     return { ok: true, ...r };
   },
 
   "POST /vung/model": async (body) => {
-    const system = `Bạn lập phương trình một ẩn cho bài toán lời văn cấp 2. Trả lời duy nhất một JSON với các trường: variable (mô tả ẩn kèm đơn vị), conditions (điều kiện của ẩn), equation (phương trình một ẩn x, dùng ^ cho luỹ thừa, sqrt() cho căn), reasoning (1-2 câu vì sao lập như vậy). Không viết gì ngoài JSON.`;
+    const system = `Bạn lập phương trình một ẩn cho bài toán lời văn cấp 2. Trả lời duy nhất một JSON với các trường: variable (tên đại lượng kèm đơn vị trong ngoặc, ví dụ "chiều rộng (m)" hoặc "giá ban đầu (đồng)"), conditions (điều kiện của ẩn viết rõ dạng x > 0, x != 0...), equation (phương trình một ẩn x, dùng ^ cho luỹ thừa, sqrt() cho căn), reasoning (1-2 câu vì sao lập như vậy). Cấm giải phương trình trong reasoning: không nêu giá trị của x, không nêu đáp số, học sinh phải tự xác nhận phương trình trước khi giải. Không viết gì ngoài JSON.`;
     let lastErr;
     for (const model of ["muse", "inkling"]) {
       try {
@@ -136,7 +194,7 @@ const routes = {
     // đề xuất nghiệm ứng viên, phía trình duyệt kiểm chứng tất định.
     // Tối đa 3 lần, temperature 0, 0.7, 1.0 (cài đặt 2A) — ở đây thử
     // lần lượt 2 model rồi tăng temperature nếu chưa có ứng viên.
-    const system = `Phương trình này nằm ngoài phạm vi máy giải trọn. Bạn đang THỬ giải, phải nói rõ điều đó. Đề xuất các nghiệm thực ứng viên nếu tìm được. Trả lời duy nhất một JSON: {"explanation": "cách thử, mở đầu bằng câu bộc lộ đang thử giải", "roots": ["nghiệm dạng a/b hoặc sqrt(a) hoặc cbrt(a)"]}. Không chắc thì roots rỗng. Không viết gì ngoài JSON.`;
+    const system = `Phương trình này nằm ngoài phạm vi máy giải trọn. Bạn đang THỬ giải, phải nói rõ điều đó. Đề xuất các nghiệm thực ứng viên nếu tìm được. Trả lời duy nhất một JSON: {"explanation": "cách thử, mở đầu bằng câu bộc lộ đang thử giải", "roots": ["nghiệm dạng a/b, sqrt(a), cbrt(a), hoặc số thập phân gần đúng"]}. Không tìm được nghiệm đúng dạng chính xác thì hãy ước lượng số: tìm khoảng đổi dấu rồi thu hẹp dần (chia đôi hoặc Newton) và cho nghiệm thập phân gần đúng tới ít nhất 6 chữ số thập phân, ví dụ "-0.682328" — nghiệm gần đúng vẫn được kiểm chứng bằng cách thay số, đừng để roots rỗng chỉ vì không có dạng chính xác đẹp. Chỉ để roots rỗng khi thật sự không ước lượng được nghiệm nào. Không viết gì ngoài JSON.`;
     const temps = [0, 0.7, 1.0];
     let best = { explanation: "", roots: [] };
     for (let i = 0; i < temps.length; i++) {
@@ -167,7 +225,9 @@ const server = http.createServer(async (req, res) => {
   if (req.method === "OPTIONS") {
     res.writeHead(204, cors); res.end(); return;
   }
-  const handler = routes[key];
+  // HEAD dùng chung handler GET, chỉ bỏ phần thân khi trả.
+  const handler = routes[key] ??
+    (req.method === "HEAD" ? routes[`GET ${url.pathname}`] : undefined);
   if (!handler) {
     res.writeHead(404, { ...cors, "content-type": "application/json" });
     res.end(JSON.stringify({ ok: false, error: "không có đường này" }));
@@ -180,16 +240,29 @@ const server = http.createServer(async (req, res) => {
       const body = raw ? JSON.parse(raw) : {};
       const result = await handler(body);
       if (result.__html || result.__js) {
+        // Không cho CDN/trình duyệt cache HTML và JS: thiếu header này
+        // Cloudflare tự cache app.js 4 tiếng và trộn bản cũ/mới giữa
+        // các edge. URL app.js đã kèm hash nội dung nên no-store chỉ
+        // là lớp phòng thủ thứ hai.
         res.writeHead(200, { ...cors,
+          "cache-control": "no-store",
           "content-type": result.__html ? "text/html; charset=utf-8" : "text/javascript; charset=utf-8" });
-        res.end(result.__html ?? result.__js);
+        res.end(req.method === "HEAD" ? undefined
+          : (result.__html ?? result.__js));
         return;
       }
-      res.writeHead(200, { ...cors, "content-type": "application/json" });
-      res.end(JSON.stringify(result));
+      res.writeHead(200, { ...cors, "cache-control": "no-store",
+        "content-type": "application/json" });
+      res.end(req.method === "HEAD" ? undefined : JSON.stringify(result));
     } catch (e) {
-      res.writeHead(502, { ...cors, "content-type": "application/json" });
-      res.end(JSON.stringify({ ok: false, error: String(e.message ?? e).slice(0, 500) }));
+      // Chi tiết lỗi chỉ ghi log phía máy chủ. Trả 200 + ok:false để
+      // Cloudflare không thay trang lỗi 502 (thiếu CORS) làm trình duyệt
+      // báo "Failed to fetch" và học sinh thấy lỗi kỹ thuật thô.
+      console.error(`[vung] ${key} lỗi:`, String(e.message ?? e).slice(0, 1000));
+      res.writeHead(200, { ...cors, "content-type": "application/json" });
+      res.end(JSON.stringify({ ok: false,
+        error: "máy chủ giảng bài tạm thời không trả lời được. " +
+               "Em bấm thử lại sau ít phút nhé." }));
     }
   });
 });

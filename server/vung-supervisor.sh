@@ -3,6 +3,9 @@
 # Mỗi 60s kiểm tra local /vung/health; chết thì khởi động lại.
 # Đơn vị systemd canonical: server/vung-backend.service.
 set -u
+# Đăng nhập Tinker lưu ở ~/.tinker của hatch; service chạy HOME=/root
+# thì helper Inkling không thấy khóa. Ép HOME về /home/hatch.
+export HOME=/home/hatch
 BASE=/home/hatch/workspace/highschool-equation
 LOG="$BASE/server/logs/supervisor.log"
 mkdir -p "$BASE/server/logs"

@@ -11,6 +11,7 @@ import {
   parseEquation, parseExpression, radicandsOf, sub,
 } from "./ast.ts";
 import { ExactConstant, evalConstant } from "./constant.ts";
+import { evalNumeric as evalNum, sortRoots } from "./numeric.ts";
 import { callTool, type ToolDefinition } from "./tools.ts";
 
 type Json = Record<string, any>;
@@ -246,10 +247,15 @@ function solvePolynomial(equation: string, trace: TraceBuilder):
     }
   }
   const uniq = dedupe(roots);
-  trace.add("product_zero", "Tích bằng 0", null, null,
-    "Tích của các thừa số bằng 0 khi và chỉ khi ít nhất một thừa số " +
-    "bằng 0, nên nghiệm là hợp nghiệm của từng thừa số.",
-    [], { roots: uniq });
+  // Chỉ nói "tích bằng 0" khi thật sự đã tách được thành nhiều thừa số
+  // hoặc đã lấy được nghiệm hữu tỉ; một thừa số bậc cao nguyên khối
+  // không áp dụng được bước này.
+  if ((factored.factors as Json[]).length > 1 || uniq.length > 0) {
+    trace.add("product_zero", "Tích bằng 0", null, null,
+      "Tích của các thừa số bằng 0 khi và chỉ khi ít nhất một thừa số " +
+      "bằng 0, nên nghiệm là hợp nghiệm của từng thừa số.",
+      [], { roots: uniq });
+  }
   return { type: uniq.length ? "finite" : "empty", roots: uniq,
            complete };
 }
@@ -272,12 +278,23 @@ export function solveEquation(equation: string): SolutionTrace {
                  : String(err) },
     };
   }
+  const TYPE_VI: Record<string, string> = {
+    polynomial: "đa thức", rational: "phân thức",
+    radical: "chứa căn", absolute: "chứa trị tuyệt đối",
+  };
   trace.add("parse", "Đọc đề và xác định dạng bài", equation,
             parsed.normalized,
-            `Đây là phương trình dạng ${parsed.type}` +
-            (parsed.degree !== null ? `, bậc ${parsed.degree}.` : "."),
-            (parsed.domain_conditions ?? [])
-              .map((c: Json) => c.expression ?? String(c)),
+            `Đây là phương trình ${TYPE_VI[parsed.type] ?? parsed.type}` +
+            // Chỉ phương trình đa thức mới gọi bậc; phân thức/căn/trị
+            // tuyệt đối không gọi bậc theo tử số (Chi báo 15/12).
+            (parsed.type === "polynomial" && parsed.degree !== null
+              ? `, bậc ${parsed.degree}.` : "."),
+            (parsed.domain_conditions ?? []).map((c: Json) =>
+              c.kind === "denominator_nonzero"
+                ? `${c.expression} != 0`
+                : c.kind === "radicand_nonnegative"
+                  ? `${c.expression} >= 0`
+                  : (c.text_vi ?? c.expression ?? String(c))),
             { type: parsed.type, degree: parsed.degree,
               coefficients: parsed.coefficients ?? null });
   let result: PartialResult;
@@ -366,7 +383,35 @@ export function solveEquation(equation: string): SolutionTrace {
           hasInfiniteConditionalSet = true;
           complete = false;
         }
-        roots.push(...sub.roots);
+        // Đối chiếu điều kiện của trường hợp ngay tại trường hợp đó:
+        // nghiệm không thỏa điều kiện dấu thì loại và nói rõ, không để
+        // học sinh thấy nghiệm của trường hợp này lọt sang trường hợp
+        // kia (vd |2x+1|=0, trường hợp 2x+1<0 cho x=-1/2).
+        const condM = String(branch.condition ?? "").match(
+          /^(.+?)\s*(>=|<=|>|<)\s*(.+)$/);
+        for (const root of sub.roots) {
+          const rv = evalNum(root);
+          const lv = condM && rv !== null ? evalNum(condM[1]!, rv) : null;
+          const rhsV = condM ? evalNum(condM[3]!) : null;
+          const okCond = !condM || lv === null || rhsV === null ||
+            (condM[2] === ">=" ? lv >= rhsV - 1e-9
+              : condM[2] === "<=" ? lv <= rhsV + 1e-9
+              : condM[2] === ">" ? lv > rhsV
+              : lv < rhsV);
+          if (okCond) {
+            roots.push(root);
+          } else {
+            trace.add("abs_case_reject",
+              "Loại nghiệm không thỏa điều kiện trường hợp",
+              branch.equation, null,
+              `Nghiệm x = ${root} không thỏa điều kiện ` +
+              `${branch.condition} của trường hợp này nên loại ở ` +
+              `trường hợp này` +
+              (roots.includes(root)
+                ? " (nghiệm này đã được nhận ở trường hợp kia)."
+                : "."));
+          }
+        }
         complete = complete && sub.complete;
       }
       const uniq = dedupe(roots);
@@ -427,19 +472,34 @@ export function solveEquation(equation: string): SolutionTrace {
       if (r.accepted) accepted.push(r.root);
       else rejected.push({
         root: r.root,
-        reason_vi: r.reject_reason_vi ?? "Không thỏa mãn đề gốc.",
+        reason_vi: r.reject_reason_vi ??
+          "Không thỏa mãn phương trình gốc.",
       });
     }
-    trace.add("verify_roots", "Thay nghiệm vào đề gốc", equation, null,
-      rejected.length
-        ? "Nghiệm nào không thỏa mãn điều kiện hoặc đề gốc thì loại."
-        : "Mọi nghiệm tìm được đều thỏa mãn đề gốc.",
+    // Ghi rõ thay từng nghiệm: vết phải tự chứa số liệu để model giảng
+    // không phải tự sinh số, và chỉ nói "phương trình gốc" — với bài
+    // lời văn, nghiệm còn phải đối chiếu điều kiện của đề bài riêng.
+    const subs = (checked.roots as Json[]).map((r) =>
+      `x = ${r.root}: ${r.accepted
+        ? "thỏa mãn phương trình gốc"
+        : "không thỏa mãn, loại"}`).join("; ");
+    trace.add("verify_roots", "Thay nghiệm vào phương trình gốc",
+      equation, null,
+      `Thay lần lượt từng nghiệm ứng viên vào phương trình gốc — ${subs}.` +
+      (rejected.length
+        ? " Nghiệm không thỏa mãn thì loại, không giữ trong tập nghiệm."
+        : " Mọi nghiệm tìm được đều thỏa mãn phương trình gốc."),
       [], { accepted, rejected });
   }
+  accepted = sortRoots(accepted);
   const type = result.type === "all_real" ? "all_real"
     : accepted.length ? "finite"
     : result.complete ? "empty" : "unknown";
-  trace.add("conclude", "Kết luận tập nghiệm", null, null,
+  trace.add("conclude", "Kết luận tập nghiệm", null,
+    type === "all_real" ? "S = ℝ"
+      : type === "empty" ? "S = ∅"
+      : type === "unknown" ? null
+      : `S = {${accepted.join("; ")}}`,
     type === "all_real" ? "Phương trình đúng với mọi số thực."
       : type === "empty" ? "Phương trình không có nghiệm thực."
       : type === "unknown"

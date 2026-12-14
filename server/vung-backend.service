@@ -13,6 +13,7 @@ StartLimitBurst=5
 [Service]
 Type=simple
 EnvironmentFile=/etc/environment
+Environment=HOME=/home/hatch
 ExecStart=/bin/bash /home/hatch/workspace/highschool-equation/server/vung-supervisor.sh
 WorkingDirectory=/home/hatch/workspace/highschool-equation
 Restart=always

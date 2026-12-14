@@ -186,3 +186,88 @@ test("hộp đen giải đúng toàn bộ bộ đề eval",
        }
        assert.equal(verdict.ok, true);
      });
+
+describe("hồi quy vòng test Chi 15/12/2026", () => {
+  test("vô nghiệm kết luận S = ∅, điều kiện có quan hệ, tên dạng tiếng Việt", () => {
+    const trace = solveEquation("(3x - 3)/(x - 1) = -4");
+    assert.equal(trace.solution.type, "empty");
+    assert.equal(trace.steps.at(-1)?.after, "S = ∅");
+    assert.ok(trace.steps[0]?.conditions.includes("x - 1 != 0"));
+    assert.match(trace.steps[0]?.justification_vi ?? "", /phân thức/);
+    const rad = solveEquation("sqrt(x + 2) = x");
+    assert.ok(rad.steps[0]?.conditions.includes("x + 2 >= 0"));
+  });
+
+  test("bậc hai hiện a, b, c, giá trị Δ và công thức nghiệm", () => {
+    const trace = solveEquation("8x^2 - 73x + 19 = 0");
+    const step = trace.steps.find((s) => s.kind === "solve_low_degree");
+    assert.match(step?.justification_vi ?? "", /Δ = b\^2 - 4ac/);
+    assert.match(step?.justification_vi ?? "", /= 4721/);
+    assert.match(step?.justification_vi ?? "", /73\/16/);
+  });
+
+  test("vết kiểm chứng nói phương trình gốc, ghi thay từng nghiệm", () => {
+    // Bài lời văn x(x+3)=40: -8 thỏa phương trình nhưng bị loại bởi
+    // điều kiện đề bài, nên vết không được nói "thỏa mãn đề gốc".
+    const trace = solveEquation("x(x+3) = 40");
+    const verify = trace.steps.find((s) => s.kind === "verify_roots");
+    assert.match(verify?.justification_vi ?? "", /x = -8: thỏa mãn/);
+    assert.match(verify?.justification_vi ?? "", /x = 5: thỏa mãn/);
+    assert.doesNotMatch(verify?.justification_vi ?? "", /thỏa mãn đề gốc/);
+    const rad = solveEquation("sqrt(x + 2) = x");
+    const rverify = rad.steps.find((s) => s.kind === "verify_roots");
+    assert.match(rverify?.justification_vi ?? "", /x = -1: không thỏa mãn, loại/);
+    assert.ok(rad.steps.some((s) => s.kind === "square_both_sides"));
+  });
+
+  test("bậc ba không phân tích được thì không có bước tích bằng 0", () => {
+    const trace = solveEquation("x^3 + x + 1 = 0");
+    assert.equal(trace.status, "solved_partial");
+    assert.ok(!trace.steps.some((s) => s.kind === "product_zero"));
+  });
+});
+
+describe("danh sách hồi quy Chi đề xuất 15/12/2026 (mức solver)", () => {
+  // Ca 14-15 trong danh sách của Chi là validation giao diện
+  // (test123 !!! và đề trống), kiểm ở vòng test trình duyệt.
+  const cases: Array<[string, string, string[]]> = [
+    ["x^2-5x+6=0", "finite", ["2", "3"]],
+    ["x^2-4=0", "finite", ["-2", "2"]],
+    ["x^4-5x^2+4=0", "finite", ["-2", "-1", "1", "2"]],
+    ["(3x-3)/(x-1)=-4", "empty", []],
+    ["(x^2-4)/(x-2)=5", "finite", ["3"]],
+    ["sqrt(x+2)=x", "finite", ["2"]],
+    ["sqrt(x-1)=2", "finite", ["5"]],
+    ["|2x+1|=5", "finite", ["-3", "2"]],
+    ["2x+4=0", "finite", ["-2"]],
+    ["0x=5", "empty", []],
+    ["x^2+1=0", "empty", []],
+    // Ku bổ sung khi review: đồng nhất thức, trị tuyệt đối/căn vô
+    // nghiệm, nghiệm kép.
+    ["2(x+1)=2x+2", "all_real", []],
+    ["0x=0", "all_real", []],
+    ["|x|=-1", "empty", []],
+    ["sqrt(x)=-1", "empty", []],
+    ["x^2-2x+1=0", "finite", ["1"]],
+  ];
+  for (const [eq, type, roots] of cases) {
+    test(`${eq} -> ${type} ${JSON.stringify(roots)}`, () => {
+      const trace = solveEquation(eq);
+      assert.equal(trace.status, "solved_exact");
+      assert.equal(trace.solution.type, type);
+      assert.deepEqual([...trace.solution.roots].sort(),
+        [...roots].sort());
+      assert.equal(
+        trace.verification.roots_checked_against_original, true);
+    });
+  }
+
+  test("8x^2-73x+19=0 chứa sqrt(4721), x^3+x+1=0 chưa kết luận", () => {
+    const quad = solveEquation("8x^2-73x+19=0");
+    assert.ok(quad.solution.roots.every((r) => r.includes("sqrt(4721)")));
+    const cubic = solveEquation("x^3+x+1=0");
+    assert.equal(cubic.status, "solved_partial");
+    assert.equal(cubic.solution.type, "unknown");
+    assert.deepEqual(cubic.solution.roots, []);
+  });
+});

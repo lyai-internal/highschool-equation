@@ -33,6 +33,7 @@ export function callTool(
   return callCoreTool(name, args);
 }
 
+export { evalNumeric, sortRoots, verifyNumericRoot } from "./numeric.ts";
 export { DEFAULT_SETTINGS, TRUST_LABEL_VI } from "./settings.ts";
 export type {
   DetailLevel, LlmId, ProductSettings, StyleId, TrustLabel,

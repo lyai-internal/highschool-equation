@@ -14,7 +14,7 @@ body{margin:0;background:var(--bg);color:var(--ink);
 font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans",sans-serif;line-height:1.55}
 .wrap{max-width:1080px;margin:0 auto;padding:20px 16px 64px}
 header{display:flex;align-items:baseline;gap:14px;flex-wrap:wrap;margin:10px 0 4px}
-.logo{font-size:34px;font-weight:800;letter-spacing:-.5px}
+.logo{font-size:34px;font-weight:800;letter-spacing:-.5px;margin:0}
 .logo span{color:var(--accent)}
 .tag{color:var(--muted)}
 .card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);
@@ -30,7 +30,7 @@ button:disabled{opacity:.55;cursor:wait}
 select{font:inherit;padding:9px 12px;border:1px solid var(--line);border-radius:999px;background:#fff}
 .chips{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
 .chip{background:var(--chip);border:1px solid #cfe3e0;color:#0b4f4a;border-radius:999px;
-padding:5px 12px;font-size:14px;cursor:pointer;font-weight:550}
+padding:5px 12px;font-size:14px;cursor:pointer;font-weight:550;min-height:40px}
 .badge{display:inline-flex;align-items:center;gap:7px;border-radius:999px;padding:5px 13px;
 font-weight:700;font-size:14px}
 .badge.good{background:#dcfae6;color:var(--good)}
@@ -53,7 +53,8 @@ overflow-x:auto;white-space:nowrap;padding-bottom:2px}
 .col .sub{color:var(--muted);font-size:13.5px;margin-bottom:8px}
 .explain{white-space:pre-wrap}
 .askrow{display:flex;gap:8px;margin-top:12px}
-.askrow input{flex:1;font:inherit;padding:9px 12px;border:1px solid var(--line);border-radius:999px}
+.askrow input{flex:1;font:inherit;padding:9px 12px;border:1px solid var(--line);border-radius:999px;min-height:40px}
+.askrow button{min-height:40px}
 .qa{margin-top:10px;border-top:1px dashed var(--line);padding-top:8px;white-space:pre-wrap}
 .qa b{color:var(--accent)}
 .small{font-size:13.5px;color:var(--muted)}
@@ -72,7 +73,7 @@ border-top-color:var(--accent);border-radius:50%;animation:sp 0.8s linear infini
 <body>
 <div class="wrap">
 <header>
-  <div class="logo">Vững<span>.</span></div>
+  <h1 class="logo">Vững<span>.</span></h1>
   <div class="tag">Giải phương trình cấp 2 — máy giải và kiểm chứng, hai model giảng bài song song</div>
 </header>
 
@@ -82,8 +83,8 @@ border-top-color:var(--accent);border-radius:50%;animation:sp 0.8s linear infini
   <div class="chips" id="examples"></div>
   <div class="row">
     <button id="solveBtn">Giải</button>
-    <label class="small">Style trình bày
-      <select id="styleSel">
+    <label class="small" for="styleSel">Style trình bày
+      <select id="styleSel" aria-label="Style trình bày">
         <option value="vn-sgk">Việt Nam — sách giáo khoa</option>
         <option value="vn-bang">Việt Nam — bảng phân tích</option>
         <option value="us-balance">Mỹ — cân bằng, ghi lý do bên phải</option>
@@ -92,8 +93,8 @@ border-top-color:var(--accent);border-radius:50%;animation:sp 0.8s linear infini
         <option value="jp-tochu">Nhật Bản — vở ghi từng bước</option>
       </select>
     </label>
-    <label class="small">Mức chi tiết
-      <select id="detailSel">
+    <label class="small" for="detailSel">Mức chi tiết
+      <select id="detailSel" aria-label="Mức chi tiết">
         <option value="detailed">Chi tiết</option>
         <option value="concise">Ngắn gọn</option>
       </select>
@@ -103,18 +104,22 @@ border-top-color:var(--accent);border-radius:50%;animation:sp 0.8s linear infini
     <p class="plan">Đây là bài lời văn. Model đã lập phương trình dưới đây — em kiểm tra
     ẩn, điều kiện và phương trình, sửa nếu cần, rồi mới giải.</p>
     <div id="modelInfo" class="just"></div>
+    <label class="lab" for="modelVar">Gọi ẩn (kèm đơn vị)</label>
+    <textarea id="modelVar" rows="1"></textarea>
+    <label class="lab" for="modelCond">Điều kiện của ẩn</label>
+    <textarea id="modelCond" rows="1"></textarea>
     <label class="lab" for="modelEq">Phương trình đã lập</label>
     <textarea id="modelEq" rows="1"></textarea>
     <div class="row"><button id="confirmModelBtn">Đúng rồi, giải phương trình này</button></div>
   </div>
-  <p id="status" class="small"></p>
+  <p id="status" class="small" role="status" aria-live="polite"></p>
 </section>
 
 <section class="card hidden" id="solutionCard">
   <span class="badge good" id="trustBadge"></span>
   <p class="plan" id="plan"></p>
   <div id="steps"></div>
-  <div class="answer" id="answer"></div>
+  <div class="answer" id="answer" aria-live="polite"></div>
   <div id="rejected"></div>
   <div class="row">
     <button id="explainBtn">Giảng bài bằng 2 model</button>
@@ -127,14 +132,14 @@ border-top-color:var(--accent);border-radius:50%;animation:sp 0.8s linear infini
     <h3>Inkling 2 Mini</h3><div class="sub">Model nhỏ, giảng theo vết máy đã kiểm chứng</div>
     <div class="explain" id="explain-inkling"></div>
     <div id="qa-inkling"></div>
-    <div class="askrow"><input id="ask-inkling" placeholder="Hỏi Inkling về bài này…">
+    <div class="askrow"><input id="ask-inkling" aria-label="Câu hỏi cho Inkling" placeholder="Hỏi Inkling về bài này…">
     <button class="secondary" data-ask="inkling">Hỏi</button></div>
   </section>
   <section class="card col" id="col-muse">
-    <h3>Muse của Ku</h3><div class="sub" id="museSub">Qua backend của Ku, không cần tài khoản</div>
+    <h3>Muse của Ku</h3><div class="sub" id="museSub">Qua backend của Ku, không cần tài khoản · model thực tế: anhyeu00m/deepseek-v4-flash qua ckey</div>
     <div class="explain" id="explain-muse"></div>
     <div id="qa-muse"></div>
-    <div class="askrow"><input id="ask-muse" placeholder="Hỏi Muse về bài này…">
+    <div class="askrow"><input id="ask-muse" aria-label="Câu hỏi cho Muse" placeholder="Hỏi Muse về bài này…">
     <button class="secondary" data-ask="muse">Hỏi</button></div>
   </section>
 </div>

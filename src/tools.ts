@@ -821,7 +821,9 @@ export function solve_low_degree(args: {
     return ok({
       variable: varName, degree: 1, solution_type: "finite",
       roots: [rootDict(ExactConstant.rational(root))], delta: null,
-      explanation_vi: `Chuyển vế và chia cho hệ số của ${varName}.`,
+      explanation_vi: `Chuyển vế: ${b.toString()}${varName} = ` +
+        `${c.neg().toString()}, chia hai vế cho ${b.toString()} được ` +
+        `${varName} = ${root.toString()}.`,
     });
   }
   const { delta, roots } = quadraticRoots(a, b, c);
@@ -840,20 +842,27 @@ export function solve_low_degree(args: {
     vieta: { sum: b.neg().div(a).toString(),
              product: c.div(a).toString() },
   };
+  const deltaText =
+    `a = ${a.toString()}, b = ${b.toString()}, c = ${c.toString()}; ` +
+    `Δ = b^2 - 4ac = (${b.toString()})^2 - 4·(${a.toString()})·` +
+    `(${c.toString()}) = ${delta.toString()}.`;
   if (delta.sign() < 0) {
     return ok({ ...result, solution_type: "empty", roots: [],
-                explanation_vi: "Δ < 0 nên phương trình vô nghiệm thực." });
+                explanation_vi: `${deltaText} Δ < 0 nên phương trình ` +
+                  "vô nghiệm thực." });
   }
   if (delta.isZero()) {
     return ok({ ...result, solution_type: "finite",
                 roots: [rootDict(roots[0]!, 2)],
-                explanation_vi: "Δ = 0 nên phương trình có nghiệm kép." });
+                explanation_vi: `${deltaText} Δ = 0 nên phương trình có ` +
+                  `nghiệm kép ${varName} = -b/(2a) = ${roots[0]!.toString()}.` });
   }
   return ok({
     ...result, solution_type: "finite",
     roots: roots.map((r) => rootDict(r)),
-    explanation_vi: "Δ > 0 nên phương trình có hai nghiệm phân biệt " +
-                    "theo công thức nghiệm.",
+    explanation_vi: `${deltaText} Δ > 0 nên phương trình có hai nghiệm ` +
+      `phân biệt ${varName} = (-b ± √Δ)/(2a), tức ` +
+      roots.map((r) => `${varName} = ${r.toString()}`).join(" và ") + ".",
   });
 }
 
