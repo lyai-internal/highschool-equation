@@ -1,0 +1,16 @@
+{
+  "name": "highschool-equation",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Tools for LLMs to solve middle-school equations with structured, verifiable output",
+  "scripts": {
+    "test": "node --test \"tests/**/*.test.ts\"",
+    "typecheck": "tsc --noEmit",
+    "cli": "node src/cli.ts"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "typescript": "^5.9.0"
+  }
+}
