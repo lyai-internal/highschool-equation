@@ -6,6 +6,7 @@
 //   công khai cho backend này nên tạm gọi DeepSeek V4 Flash qua ckey;
 //   response luôn kèm actual_model để UI ghi rõ model thực tế.
 import http from "node:http";
+import fs from "node:fs";
 import { spawn } from "node:child_process";
 
 const PORT = Number(process.env.VUNG_PORT || 8910);
@@ -90,8 +91,19 @@ function explainUser(body) {
   return `Style trình bày: ${style}.\nMức chi tiết: ${detail}\nVết lời giải JSON:\n${JSON.stringify(body.trace)}`;
 }
 
+const DIST = new URL("../web/dist/", import.meta.url).pathname;
+
 const routes = {
   "GET /vung/health": async () => ({ ok: true, service: "vung", time: new Date().toISOString() }),
+
+  // UI tĩnh phục vụ tạm qua backend để test ngay; bản chính thức là
+  // Cloudflare Pages tại vung.daydemy.com.
+  "GET /vung/": async () => ({
+    __html: fs.readFileSync(`${DIST}index.html`, "utf8"),
+  }),
+  "GET /vung/app.js": async () => ({
+    __js: fs.readFileSync(`${DIST}app.js`, "utf8"),
+  }),
 
   "POST /vung/explain": async (body) => {
     const r = await callModel(body.model, EXPLAIN_SYSTEM, explainUser(body));
@@ -167,6 +179,12 @@ const server = http.createServer(async (req, res) => {
     try {
       const body = raw ? JSON.parse(raw) : {};
       const result = await handler(body);
+      if (result.__html || result.__js) {
+        res.writeHead(200, { ...cors,
+          "content-type": result.__html ? "text/html; charset=utf-8" : "text/javascript; charset=utf-8" });
+        res.end(result.__html ?? result.__js);
+        return;
+      }
       res.writeHead(200, { ...cors, "content-type": "application/json" });
       res.end(JSON.stringify(result));
     } catch (e) {

@@ -15,7 +15,9 @@ export function prettyMath(s: string): string {
   out = out.replace(/\^\(([^()]*)\)/g, "<sup>$1</sup>");
   out = out.replace(/\^(-?\d+)/g, "<sup>$1</sup>");
   out = out.replace(/\*/g, "·");
-  out = out.replace(/!=/g, "≠").replace(/>=/g, "≥").replace(/<=/g, "≤");
+  out = out.replace(/!=/g, "≠")
+    .replace(/&gt;=/g, "≥").replace(/&lt;=/g, "≤")
+    .replace(/>=/g, "≥").replace(/<=/g, "≤");
   return out;
 }
 
@@ -75,28 +77,28 @@ function renderSteps(trace: SolutionTrace): string {
   if (st === "vn-bang") {
     html += `<table class="bang"><tr><th>Bước</th><th>Biểu thức</th></tr>` +
       trace.steps.map((s) =>
-        `<tr><td>${esc(s.title_vi)}</td><td class="math">${
+        `<tr><td>${prettyMath(s.title_vi)}</td><td class="math">${
           prettyMath(s.after ?? s.before ?? "")}</td></tr>`).join("") +
       `</table>`;
   }
   for (const s of trace.steps) {
     const eq = s.after ?? s.before;
-    const just = detailed ? `<div class="just">${esc(s.justification_vi)}</div>` : "";
+    const just = detailed ? `<div class="just">${prettyMath(s.justification_vi)}</div>` : "";
     const cond = s.conditions.length
       ? `<div class="cond">Điều kiện: ${s.conditions.map((c) => prettyMath(c)).join("; ")}</div>`
       : "";
     if (st === "us-balance" || st === "jp-tochu") {
       html += `<div class="step"><div class="balance"><div class="side">
         ${eq ? `<div class="math">${prettyMath(eq)}</div>` : ""}
-        </div><div class="why">${esc(s.title_vi)}${
-          detailed ? `<br>${esc(s.justification_vi)}` : ""}</div></div>${cond}</div>`;
+        </div><div class="why">${prettyMath(s.title_vi)}${
+          detailed ? `<br>${prettyMath(s.justification_vi)}` : ""}</div></div>${cond}</div>`;
     } else if (st === "us-tiles") {
-      html += `<div class="step"><h4><span class="n">${s.id}.</span> ${esc(s.title_vi)}</h4>
+      html += `<div class="step"><h4><span class="n">${s.id}.</span> ${prettyMath(s.title_vi)}</h4>
         ${s.before ? `<div class="math">⚖ ${prettyMath(s.before)}</div>` : ""}
         ${s.after && s.after !== s.before ? `<div class="math">→ ${prettyMath(s.after)}</div>` : ""}
         ${just}${cond}</div>`;
     } else {
-      html += `<div class="step"><h4><span class="n">${s.id}.</span> ${esc(s.title_vi)}</h4>
+      html += `<div class="step"><h4><span class="n">${s.id}.</span> ${prettyMath(s.title_vi)}</h4>
         ${eq ? `<div class="math">${st === "vn-sgk" ? "⇔ " : ""}${prettyMath(eq)}</div>` : ""}
         ${just}${cond}</div>`;
     }
